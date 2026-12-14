@@ -1,5 +1,5 @@
 // 資料查詢（手機版）：大盤、自選股、查詢與基本資料、試算、持股、排行、到價提醒；與電腦版同步
-const APP_VERSION = '1.5.8';
+const APP_VERSION = '1.5.9';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -341,6 +341,19 @@ async function fundPeer(code) {
   body.innerHTML = `<p class="muted small">${esc(me.ind)}・共 ${all.length} 檔，依市值列前 20</p>` + peers.map(x => `<div class="x-row${x.code === code ? ' me' : ''}" data-code="${x.code}"><span class="nm"><small>${x.code}</small>${esc(x.name)}</span><span class="v">${v(x.price, 2)}</span><span class="v ${cls(x.pct)}">${pctTxt(x.pct)}</span>
     <span class="sub">市值 ${x.cap != null ? capTxt(x.cap) : '—'}・本益比 ${v(x.pe)}・殖利率 ${v(x.yld, 2, '%')}・營收年增 ${pctTxt(x.revYoy, 1)}・20日 ${pctTxt(x.r20, 1)}</span></div>`).join('');
 }
+// 被哪些 ETF 持有（電腦版每週整理的反查表）
+async function fundEtfIn(code) {
+  const body = $('fBody');
+  if (/^00/.test(code)) { body.innerHTML = '<p class="empty">這是 ETF，看「持股」分頁。</p>'; return; }
+  body.innerHTML = '<p class="empty">載入中…</p>';
+  let r; try { r = await api(`/etf-rev?code=${code}`); } catch (e) { body.innerHTML = `<p class="empty">讀取失敗：${esc(e.message)}${/找不到|404/.test(e.message) ? '（轉接站需要重新部署）' : ''}</p>`; return; }
+  if (fTab !== 'etfin' || cur?.code !== code) return;
+  if (!r.ready) { body.innerHTML = '<p class="empty">電腦版還沒整理好 ETF 持股資料。</p>'; return; }
+  if (!r.items.length) { body.innerHTML = '<p class="empty">沒有台股 ETF 持有這檔股票。</p>'; return; }
+  body.innerHTML = `<p class="muted small">共 ${r.items.length} 檔 ETF 持有，依權重排列（${esc(String(r.date || '').slice(5).replace('-', '/'))} 資料）</p>`
+    + r.items.map(x => `<div class="x-row" data-code="${x.etf}"><span class="nm"><small>${x.etf}</small>${esc(x.name)}</span><span class="v"><b>${fmt(x.weight, 2)}%</b></span><span class="v muted small">第 ${x.rank} 大</span>
+      <span class="sub">在這檔 ETF 的 ${x.n} 檔持股中排第 ${x.rank}</span></div>`).join('');
+}
 // 集保大戶持股
 const TDCC = {};
 async function fundTdcc(code) {
@@ -377,6 +390,7 @@ function renderFund() {
   if (fTab === 'talk') { forumTab(cur.code); return; }
   if (['chips', 'rev', 'news', 'bt'].includes(fTab)) { fundExtra(cur.code, fTab); return; }
   if (fTab === 'peer') { fundPeer(cur.code); return; }
+  if (fTab === 'etfin') { fundEtfIn(cur.code); return; }
   if (fTab === 'tdcc') { fundTdcc(cur.code); return; }
   if (!FUND) return;
   const F = FUND, price = priceNow(), body = $('fBody');
